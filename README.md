@@ -2,6 +2,12 @@
 
 ---
 
+# Architecture
+
+Architecture diagrams are available in [docs/architecture.md](docs/architecture.md).
+
+---
+
 Authorization header format:
 
 ```http
