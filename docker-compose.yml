@@ -1,0 +1,89 @@
+name: healthcare-scheduling
+
+services:
+  auth-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${AUTH_DB_USER}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD}
+      POSTGRES_DB: ${AUTH_DB_NAME}
+    ports:
+      - "${AUTH_DB_PORT}:5432"
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUTH_DB_USER} -d ${AUTH_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - healthcare-network
+
+  schedule-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SCHEDULE_DB_USER}
+      POSTGRES_PASSWORD: ${SCHEDULE_DB_PASSWORD}
+      POSTGRES_DB: ${SCHEDULE_DB_NAME}
+    ports:
+      - "${SCHEDULE_DB_PORT}:5432"
+    volumes:
+      - schedule_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${SCHEDULE_DB_USER} -d ${SCHEDULE_DB_NAME}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - healthcare-network
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://${AUTH_DB_USER}:${AUTH_DB_PASSWORD}@auth-db:5432/${AUTH_DB_NAME}?schema=public
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+    ports:
+      - "3001:3001"
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    networks:
+      - healthcare-network
+
+  schedule-service:
+    build:
+      context: ./schedule-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://${SCHEDULE_DB_USER}:${SCHEDULE_DB_PASSWORD}@schedule-db:5432/${SCHEDULE_DB_NAME}?schema=public
+      AUTH_SERVICE_URL: http://auth-service:3001/graphql
+    ports:
+      - "3002:3002"
+    depends_on:
+      schedule-db:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    networks:
+      - healthcare-network
+
+volumes:
+  auth_db_data:
+  schedule_db_data:
+
+networks:
+  healthcare-network:
+    driver: bridge
